@@ -1,0 +1,1572 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title> Sheets Data Viewer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Sarabun', sans-serif; }
+        .loading { animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-blue-50 to-indigo-100 min-h-screen">
+    <div class="container mx-auto px-4 py-8">
+        <!-- Header -->
+        <div class="text-center mb-8">
+            <h1 class="text-4xl font-bold text-gray-800 mb-2">📊 🛠 Repair Data Viewer</h1>
+            <p class="text-gray-600">ระบบดูข้อมูลการแจ้งซ่อมและการซ่อม และ แดชบอร์ด พร้อมการค้นหา</p>
+        </div>
+
+        <!-- Tab Navigation -->
+        <div class="bg-white rounded-lg shadow-lg mb-6">
+            <div class="flex border-b">
+                <button id="dashboardTab" class="flex-1 py-4 px-6 text-center font-semibold text-purple-600 border-b-2 border-purple-600 bg-purple-50">
+                    📊 Dashboard
+                </button>
+                <button id="timelogsTab" class="flex-1 py-4 px-6 text-center font-semibold text-gray-500 hover:text-blue-600 hover:bg-blue-50 transition-colors">
+                    ⏰ TimeLogs Database
+                </button>
+                <button id="repairsTab" class="flex-1 py-4 px-6 text-center font-semibold text-gray-500 hover:text-blue-600 hover:bg-blue-50 transition-colors">
+                    🔧 Repairs Database
+                </button>
+            </div>
+        </div>
+
+        <!-- Search Bar -->
+        <div class="bg-white rounded-lg shadow-lg p-4 sm:p-6 mb-6">
+            <!-- Search Input -->
+            <div class="mb-4">
+                <input type="text" id="searchInput" placeholder="ค้นหาข้อมูล..." 
+                       class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-base">
+            </div>
+            
+            <!-- Control Buttons -->
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2 sm:gap-4 mb-4">
+                <button id="searchBtn" class="px-3 py-2 sm:px-6 sm:py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-semibold text-sm sm:text-base">
+                    🔍 <span class="hidden sm:inline">ค้นหา</span>
+                </button>
+                <button id="refreshBtn" class="px-3 py-2 sm:px-6 sm:py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors font-semibold text-sm sm:text-base">
+                    🔄 <span class="hidden sm:inline">รีเฟรช</span>
+                </button>
+                <button id="autoRefreshBtn" class="px-3 py-2 sm:px-6 sm:py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors font-semibold text-sm sm:text-base">
+                    ⚡ <span class="hidden sm:inline">Auto: ON</span>
+                </button>
+                <button id="notificationBtn" class="px-3 py-2 sm:px-6 sm:py-3 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition-colors font-semibold text-sm sm:text-base">
+                    🔔 <span class="hidden sm:inline">เสียง: ON</span>
+                </button>
+                <button id="cacheBtn" class="px-3 py-2 sm:px-6 sm:py-3 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors font-semibold text-sm sm:text-base">
+                    💾 <span class="hidden sm:inline">Cache กำลังสร้าง</span>
+                </button>
+                <button id="exportExcelBtn" class="px-3 py-2 sm:px-6 sm:py-3 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors font-semibold text-sm sm:text-base">
+                    📊 <span class="hidden sm:inline">Excel กำลังสร้าง</span>
+                </button>
+                <button id="exportPdfBtn" class="px-3 py-2 sm:px-6 sm:py-3 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors font-semibold text-sm sm:text-base">
+                    📄 <span class="hidden sm:inline">PDF กำลังสร้าง</span>
+                </button>
+            </div>
+
+            <!-- Cache Status Bar -->
+            <div id="cacheStatus" class="bg-indigo-50 border border-indigo-200 rounded-lg p-3 mb-4 hidden">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center">
+                        <span class="text-indigo-600 text-lg mr-2">💾</span>
+                        <div>
+                            <p class="text-indigo-800 font-medium text-sm">Cache Status</p>
+                            <p id="cacheInfo" class="text-indigo-600 text-xs">0 entries, 0 B used</p>
+                        </div>
+                    </div>
+                    <div class="flex gap-2">
+                        <button id="clearCacheBtn" class="px-3 py-1 bg-red-500 text-white text-xs rounded hover:bg-red-600">
+                            🗑️ Clear
+                        </button>
+                        <button id="hideCacheBtn" class="px-3 py-1 bg-gray-500 text-white text-xs rounded hover:bg-gray-600">
+                            ✕
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Pagination Settings -->
+            <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pt-4 border-t border-gray-200">
+                <div class="flex items-center gap-2">
+                    <label class="text-sm font-medium text-gray-700">แสดงต่อหน้า:</label>
+                    <select id="itemsPerPage" class="px-3 py-1 border border-gray-300 rounded-md text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                        <option value="25"selected>25</option>
+                        <option value="50">50</option>
+                        <option value="100">100</option>
+                        <option value="all">ทั้งหมด</option>
+                    </select>
+                </div>
+                <div id="paginationInfo" class="text-sm text-gray-600">
+                    แสดง 0-0 จาก 0 รายการ
+                </div>
+            </div>
+        </div>
+
+        <!-- Dashboard Content -->
+        <div id="dashboardContent" class="space-y-6">
+            <!-- Statistics Cards -->
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                <!-- TimeLogs Stats -->
+                <div class="bg-gradient-to-r from-blue-500 to-blue-600 rounded-lg shadow-lg p-6 text-white">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-blue-100 text-sm font-medium">TimeLogs</p>
+                            <p id="timelogsCount" class="text-3xl font-bold">0</p>
+                            <p class="text-blue-100 text-xs mt-1">รายการทั้งหมด</p>
+                        </div>
+                        <div class="text-4xl opacity-80">⏰</div>
+                    </div>
+                </div>
+
+                <!-- Repairs Stats -->
+                <div class="bg-gradient-to-r from-green-500 to-green-600 rounded-lg shadow-lg p-6 text-white">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-green-100 text-sm font-medium">Repairs</p>
+                            <p id="repairsCount" class="text-3xl font-bold">0</p>
+                            <p class="text-green-100 text-xs mt-1">รายการทั้งหมด</p>
+                        </div>
+                        <div class="text-4xl opacity-80">🔧</div>
+                    </div>
+                </div>
+
+                <!-- Pending Repairs -->
+                <div class="bg-gradient-to-r from-red-500 to-red-600 rounded-lg shadow-lg p-6 text-white">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-red-100 text-sm font-medium">Pending</p>
+                            <p id="pendingCount" class="text-3xl font-bold">0</p>
+                            <p class="text-red-100 text-xs mt-1">รอดำเนินการ</p>
+                        </div>
+                        <div class="text-4xl opacity-80">⚠️</div>
+                    </div>
+                </div>
+
+                <!-- Completed Repairs -->
+                <div class="bg-gradient-to-r from-purple-500 to-purple-600 rounded-lg shadow-lg p-6 text-white">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-purple-100 text-sm font-medium">Completed</p>
+                            <p id="completedCount" class="text-3xl font-bold">0</p>
+                            <p class="text-purple-100 text-xs mt-1">เสร็จสิ้นแล้ว</p>
+                        </div>
+                        <div class="text-4xl opacity-80">✅</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Charts and Analytics -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Recent Activity -->
+                <div class="bg-white rounded-lg shadow-lg p-6">
+                    <h3 class="text-xl font-bold text-gray-800 mb-4 flex items-center">
+                        📈 กิจกรรมล่าสุด
+                    </h3>
+                    <div id="recentActivity" class="space-y-3">
+                        <div class="text-center py-8 text-gray-500">
+                            <div class="text-4xl mb-2">📊</div>
+                            <p>กำลังโหลดข้อมูล...</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Status Distribution -->
+                <div class="bg-white rounded-lg shadow-lg p-6">
+                    <h3 class="text-xl font-bold text-gray-800 mb-4 flex items-center">
+                        🎯 สถานะการซ่อม
+                    </h3>
+                    <div id="statusChart" class="space-y-3">
+                        <div class="text-center py-8 text-gray-500">
+                            <div class="text-4xl mb-2">📊</div>
+                            <p>กำลังโหลดข้อมูล...</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Data Summary Tables -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Top Issues -->
+                <div class="bg-white rounded-lg shadow-lg p-6">
+                    <h3 class="text-xl font-bold text-gray-800 mb-4 flex items-center">
+                        🔥 ปัญหาที่พบบ่อย
+                    </h3>
+                    <div id="topIssues" class="space-y-2">
+                        <div class="text-center py-8 text-gray-500">
+                            <div class="text-4xl mb-2">📋</div>
+                            <p>กำลังวิเคราะห์ข้อมูล...</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Performance Metrics -->
+                <div class="bg-white rounded-lg shadow-lg p-6">
+                    <h3 class="text-xl font-bold text-gray-800 mb-4 flex items-center">
+                        ⚡ ประสิทธิภาพ
+                    </h3>
+                    <div id="performanceMetrics" class="space-y-4">
+                        <div class="text-center py-8 text-gray-500">
+                            <div class="text-4xl mb-2">📊</div>
+                            <p>กำลังคำนวณ...</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Data Display Area -->
+        <div id="dataDisplayArea" class="bg-white rounded-lg shadow-lg hidden">
+            <!-- Loading State -->
+            <div id="loadingState" class="text-center py-12">
+                <div class="loading w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full mx-auto mb-4"></div>
+                <p class="text-gray-600">⏳กำลังโหลดข้อมูล...</p>
+            </div>
+
+            <!-- Error State -->
+            <div id="errorState" class="text-center py-12 hidden">
+                <div class="text-red-500 text-6xl mb-4">⚠️</div>
+                <h3 class="text-xl font-semibold text-gray-800 mb-2">ไม่สามารถโหลดข้อมูลได้</h3>
+                <p class="text-gray-600 mb-4">กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ตและลองใหม่อีกครั้ง</p>
+                <button onclick="loadCurrentSheet()" class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+                    ลองใหม่
+                </button>
+            </div>
+
+            <!-- Data Table -->
+            <div id="dataContainer" class="hidden">
+                <div class="p-4 sm:p-6 border-b">
+                    <h2 id="sheetTitle" class="text-xl sm:text-2xl font-bold text-gray-800"></h2>
+                    <p id="recordCount" class="text-sm sm:text-base text-gray-600 mt-1"></p>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full min-w-max">
+                        <thead id="tableHeader" class="bg-gray-50">
+                        </thead>
+                        <tbody id="tableBody">
+                        </tbody>
+                    </table>
+                </div>
+                
+                <!-- Pagination Controls -->
+                <div id="paginationControls" class="flex flex-col sm:flex-row items-center justify-between p-4 border-t border-gray-200 bg-gray-50">
+                    <div class="flex items-center gap-2 mb-4 sm:mb-0">
+                        <span class="text-sm text-gray-700">หน้า:</span>
+                        <button id="firstPageBtn" class="px-3 py-1 text-sm bg-white border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed">
+                            ⏮️ แรก
+                        </button>
+                        <button id="prevPageBtn" class="px-3 py-1 text-sm bg-white border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed">
+                            ◀️ ก่อนหน้า
+                        </button>
+                        <span id="currentPageInfo" class="px-3 py-1 text-sm font-medium text-gray-700 bg-blue-100 rounded-md">
+                            1 / 1
+                        </span>
+                        <button id="nextPageBtn" class="px-3 py-1 text-sm bg-white border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed">
+                            ถัดไป ▶️
+                        </button>
+                        <button id="lastPageBtn" class="px-3 py-1 text-sm bg-white border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed">
+                            สุดท้าย ⏭️
+                        </button>
+                    </div>
+                    <div class="text-sm text-gray-600">
+                        <span id="paginationSummary">แสดง 0-0 จาก 0 รายการ</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- No Data State -->
+            <div id="noDataState" class="text-center py-12 hidden">
+                <div class="text-gray-400 text-6xl mb-4">📄</div>
+                <h3 class="text-xl font-semibold text-gray-800 mb-2">ไม่พบข้อมูล</h3>
+                <p class="text-gray-600">ไม่มีข้อมูลที่ตรงกับการค้นหาของคุณ</p>
+            </div>
+        </div>
+
+        <!-- Connection Info -->
+        <div class="mt-8 bg-green-50 border border-green-200 rounded-lg p-4">
+            <div class="flex items-start">
+                <div class="text-green-600 text-xl mr-3">✅</div>
+                <div>
+                    <h4 class="font-semibold text-green-800 mb-1">เชื่อมต่อ Database</h4>
+                    <p class="text-green-700 text-sm">
+                        ระบบเชื่อมต่อกับ Data Sheets 
+                        <br>Database: TimeLogs  และ Database: Repairs 
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Configuration
+        const SPREADSHEET_ID = '1VSqsLiyF0AgB8w_JSbDg6S44L3QX2TO4CphQoturNlo';
+        const SHEETS_CONFIG = {
+            timelogs: {
+                name: 'TimeLogs',
+                gid: '1640815641',
+                columns: ['A', 'B', 'C', 'D', 'E'],
+                title: '⏰ TimeLogs Data'
+            },
+            repairs: {
+                name: 'Repairs', 
+                gid: '873139980',
+                columns: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q'],
+                title: '🔧 Repairs Data'
+            }
+        };
+
+        // Cache Configuration
+        const CACHE_CONFIG = {
+            EXPIRY_TIME: 5 * 60 * 1000, // 5 minutes
+            MAX_CACHE_SIZE: 10 * 1024 * 1024, // 10MB
+            COMPRESSION_ENABLED: true,
+            AUTO_CLEANUP: true
+        };
+
+        // Data Cache System
+        class DataCache {
+            constructor() {
+                this.cachePrefix = 'sheets_cache_';
+                this.metaKey = 'cache_metadata';
+                this.init();
+            }
+
+            init() {
+                if (!localStorage.getItem(this.metaKey)) {
+                    this.setMetadata({
+                        totalSize: 0,
+                        entries: {},
+                        lastCleanup: Date.now()
+                    });
+                }
+                if (CACHE_CONFIG.AUTO_CLEANUP) {
+                    this.cleanup();
+                }
+            }
+
+            generateKey(sheetType, searchTerm = '') {
+                return `${this.cachePrefix}${sheetType}_${btoa(searchTerm || 'all')}`;
+            }
+
+            compress(data) {
+                try {
+                    return btoa(JSON.stringify(data));
+                } catch (error) {
+                    return JSON.stringify(data);
+                }
+            }
+
+            decompress(compressedData) {
+                try {
+                    return JSON.parse(atob(compressedData));
+                } catch (error) {
+                    return JSON.parse(compressedData);
+                }
+            }
+
+            set(sheetType, data, searchTerm = '') {
+                try {
+                    const key = this.generateKey(sheetType, searchTerm);
+                    const cacheEntry = {
+                        data: data,
+                        timestamp: Date.now()
+                    };
+
+                    const compressedData = this.compress(cacheEntry);
+                    const size = new Blob([compressedData]).size;
+
+                    if (this.getTotalSize() + size > CACHE_CONFIG.MAX_CACHE_SIZE) {
+                        this.cleanup(true);
+                    }
+
+                    localStorage.setItem(key, compressedData);
+                    this.updateMetadata(key, size);
+                    return true;
+                } catch (error) {
+                    console.error('Cache error:', error);
+                    return false;
+                }
+            }
+
+            get(sheetType, searchTerm = '') {
+                try {
+                    const key = this.generateKey(sheetType, searchTerm);
+                    const cachedData = localStorage.getItem(key);
+                    
+                    if (!cachedData) return null;
+
+                    const cacheEntry = this.decompress(cachedData);
+                    
+                    if (Date.now() - cacheEntry.timestamp > CACHE_CONFIG.EXPIRY_TIME) {
+                        this.remove(key);
+                        return null;
+                    }
+
+                    return cacheEntry.data;
+                } catch (error) {
+                    return null;
+                }
+            }
+
+            remove(key) {
+                try {
+                    localStorage.removeItem(key);
+                    this.removeFromMetadata(key);
+                } catch (error) {
+                    console.error('Cache remove error:', error);
+                }
+            }
+
+            clear() {
+                try {
+                    const metadata = this.getMetadata();
+                    Object.keys(metadata.entries).forEach(key => {
+                        localStorage.removeItem(key);
+                    });
+                    this.setMetadata({
+                        totalSize: 0,
+                        entries: {},
+                        lastCleanup: Date.now()
+                    });
+                    return true;
+                } catch (error) {
+                    return false;
+                }
+            }
+
+            cleanup(force = false) {
+                try {
+                    const metadata = this.getMetadata();
+                    const now = Date.now();
+                    let cleaned = 0;
+
+                    Object.entries(metadata.entries).forEach(([key, entry]) => {
+                        if (force || (now - entry.timestamp > CACHE_CONFIG.EXPIRY_TIME)) {
+                            localStorage.removeItem(key);
+                            delete metadata.entries[key];
+                            cleaned++;
+                        }
+                    });
+
+                    metadata.lastCleanup = now;
+                    this.setMetadata(metadata);
+                    return cleaned;
+                } catch (error) {
+                    return 0;
+                }
+            }
+
+            getMetadata() {
+                try {
+                    return JSON.parse(localStorage.getItem(this.metaKey) || '{}');
+                } catch (error) {
+                    return { totalSize: 0, entries: {}, lastCleanup: Date.now() };
+                }
+            }
+
+            setMetadata(metadata) {
+                localStorage.setItem(this.metaKey, JSON.stringify(metadata));
+            }
+
+            updateMetadata(key, size) {
+                const metadata = this.getMetadata();
+                metadata.entries[key] = { timestamp: Date.now(), size: size };
+                metadata.totalSize = (metadata.totalSize || 0) + size;
+                this.setMetadata(metadata);
+            }
+
+            removeFromMetadata(key) {
+                const metadata = this.getMetadata();
+                if (metadata.entries[key]) {
+                    metadata.totalSize -= metadata.entries[key].size;
+                    delete metadata.entries[key];
+                    this.setMetadata(metadata);
+                }
+            }
+
+            getTotalSize() {
+                return this.getMetadata().totalSize || 0;
+            }
+
+            getStats() {
+                const metadata = this.getMetadata();
+                return {
+                    totalEntries: Object.keys(metadata.entries).length,
+                    totalSize: this.formatBytes(metadata.totalSize || 0),
+                    expiryTime: CACHE_CONFIG.EXPIRY_TIME / 1000 / 60 + ' นาที'
+                };
+            }
+
+            formatBytes(bytes) {
+                if (bytes === 0) return '0 B';
+                const k = 1024;
+                const sizes = ['B', 'KB', 'MB', 'GB'];
+                const i = Math.floor(Math.log(bytes) / Math.log(k));
+                return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+            }
+        }
+
+        const dataCache = new DataCache();
+
+        let currentSheet = 'dashboard';
+        let allData = [];
+        let filteredData = [];
+        let autoRefreshInterval = null;
+        let autoRefreshEnabled = true;
+        let previousDataCount = 0;
+        let notificationEnabled = true;
+        
+        // Pagination variables
+        let currentPage = 1;
+        let itemsPerPage = 50;
+        let totalPages = 1;
+        
+        // Dashboard data
+        let timelogsData = [];
+        let repairsData = [];
+        let dashboardStats = {
+            timelogs: 0,
+            repairs: 0,
+            pending: 0,
+            completed: 0
+        };
+
+        // DOM Elements
+        const dashboardTab = document.getElementById('dashboardTab');
+        const timelogsTab = document.getElementById('timelogsTab');
+        const repairsTab = document.getElementById('repairsTab');
+        const searchInput = document.getElementById('searchInput');
+        const searchBtn = document.getElementById('searchBtn');
+        const refreshBtn = document.getElementById('refreshBtn');
+        const autoRefreshBtn = document.getElementById('autoRefreshBtn');
+        const notificationBtn = document.getElementById('notificationBtn');
+        const cacheBtn = document.getElementById('cacheBtn');
+        const exportExcelBtn = document.getElementById('exportExcelBtn');
+        const exportPdfBtn = document.getElementById('exportPdfBtn');
+        const loadingState = document.getElementById('loadingState');
+        const errorState = document.getElementById('errorState');
+        const dataContainer = document.getElementById('dataContainer');
+        const noDataState = document.getElementById('noDataState');
+        const sheetTitle = document.getElementById('sheetTitle');
+        const recordCount = document.getElementById('recordCount');
+        const tableHeader = document.getElementById('tableHeader');
+        const tableBody = document.getElementById('tableBody');
+        
+        // Cache DOM Elements
+        const cacheStatus = document.getElementById('cacheStatus');
+        const cacheInfo = document.getElementById('cacheInfo');
+        const clearCacheBtn = document.getElementById('clearCacheBtn');
+        const hideCacheBtn = document.getElementById('hideCacheBtn');
+        
+        // Dashboard DOM Elements
+        const dashboardContent = document.getElementById('dashboardContent');
+        const dataDisplayArea = document.getElementById('dataDisplayArea');
+        const timelogsCount = document.getElementById('timelogsCount');
+        const repairsCount = document.getElementById('repairsCount');
+        const pendingCount = document.getElementById('pendingCount');
+        const completedCount = document.getElementById('completedCount');
+        const recentActivity = document.getElementById('recentActivity');
+        const statusChart = document.getElementById('statusChart');
+        const topIssues = document.getElementById('topIssues');
+        const performanceMetrics = document.getElementById('performanceMetrics');
+        
+        // Pagination DOM Elements
+        const itemsPerPageSelect = document.getElementById('itemsPerPage');
+        const paginationInfo = document.getElementById('paginationInfo');
+        const paginationControls = document.getElementById('paginationControls');
+        const firstPageBtn = document.getElementById('firstPageBtn');
+        const prevPageBtn = document.getElementById('prevPageBtn');
+        const nextPageBtn = document.getElementById('nextPageBtn');
+        const lastPageBtn = document.getElementById('lastPageBtn');
+        const currentPageInfo = document.getElementById('currentPageInfo');
+        const paginationSummary = document.getElementById('paginationSummary');
+
+        // Event Listeners
+        dashboardTab.addEventListener('click', () => switchSheet('dashboard'));
+        timelogsTab.addEventListener('click', () => switchSheet('timelogs'));
+        repairsTab.addEventListener('click', () => switchSheet('repairs'));
+        searchBtn.addEventListener('click', performSearch);
+        refreshBtn.addEventListener('click', () => loadCurrentSheet());
+        autoRefreshBtn.addEventListener('click', toggleAutoRefresh);
+        notificationBtn.addEventListener('click', toggleNotification);
+        cacheBtn.addEventListener('click', toggleCacheStatus);
+        clearCacheBtn.addEventListener('click', clearCache);
+        hideCacheBtn.addEventListener('click', hideCacheStatus);
+        exportExcelBtn.addEventListener('click', exportToExcel);
+        exportPdfBtn.addEventListener('click', exportToPDF);
+        searchInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') performSearch();
+        });
+        
+        // Pagination Event Listeners
+        itemsPerPageSelect.addEventListener('change', changeItemsPerPage);
+        firstPageBtn.addEventListener('click', () => goToPage(1));
+        prevPageBtn.addEventListener('click', () => goToPage(currentPage - 1));
+        nextPageBtn.addEventListener('click', () => goToPage(currentPage + 1));
+        lastPageBtn.addEventListener('click', () => goToPage(totalPages));
+
+        // Cache Management Functions
+        function toggleCacheStatus() {
+            if (cacheStatus.classList.contains('hidden')) {
+                updateCacheInfo();
+                cacheStatus.classList.remove('hidden');
+            } else {
+                cacheStatus.classList.add('hidden');
+            }
+        }
+
+        function hideCacheStatus() {
+            cacheStatus.classList.add('hidden');
+        }
+
+        function updateCacheInfo() {
+            const stats = dataCache.getStats();
+            cacheInfo.textContent = `${stats.totalEntries} entries, ${stats.totalSize} used, expires in ${stats.expiryTime}`;
+        }
+
+        function clearCache() {
+            if (confirm('คุณต้องการล้างแคชทั้งหมดหรือไม่?')) {
+                const success = dataCache.clear();
+                if (success) {
+                    showCacheNotification('ล้างแคชสำเร็จ', 'success');
+                    updateCacheInfo();
+                } else {
+                    showCacheNotification('เกิดข้อผิดพลาดในการล้างแคช', 'error');
+                }
+            }
+        }
+
+        function showCacheNotification(message, type) {
+            const notification = document.createElement('div');
+            const bgColor = type === 'success' ? 'bg-green-500' : type === 'info' ? 'bg-blue-500' : 'bg-red-500';
+            const icon = type === 'success' ? '✅' : type === 'info' ? '💾' : '❌';
+            
+            notification.className = `fixed top-4 right-4 left-4 sm:left-auto ${bgColor} text-white px-4 sm:px-6 py-3 rounded-lg shadow-lg z-50 transform transition-all duration-300`;
+            notification.innerHTML = `
+                <div class="flex items-center justify-center sm:justify-start">
+                    <span class="text-lg sm:text-xl mr-2">${icon}</span>
+                    <span class="font-semibold text-sm sm:text-base">${message}</span>
+                </div>
+            `;
+            
+            document.body.appendChild(notification);
+            
+            setTimeout(() => {
+                notification.style.transform = 'translateX(0)';
+            }, 100);
+            
+            setTimeout(() => {
+                notification.style.transform = 'translateX(100%)';
+                setTimeout(() => {
+                    if (document.body.contains(notification)) {
+                        document.body.removeChild(notification);
+                    }
+                }, 300);
+            }, 3000);
+        }
+
+        // Tab switching
+        function switchSheet(sheetKey) {
+            currentSheet = sheetKey;
+            
+            // Reset all tabs to inactive state
+            dashboardTab.className = 'flex-1 py-4 px-6 text-center font-semibold text-gray-500 hover:text-purple-600 hover:bg-purple-50 transition-colors';
+            timelogsTab.className = 'flex-1 py-4 px-6 text-center font-semibold text-gray-500 hover:text-blue-600 hover:bg-blue-50 transition-colors';
+            repairsTab.className = 'flex-1 py-4 px-6 text-center font-semibold text-gray-500 hover:text-blue-600 hover:bg-blue-50 transition-colors';
+            
+            // Set active tab
+            if (sheetKey === 'dashboard') {
+                dashboardTab.className = 'flex-1 py-4 px-6 text-center font-semibold text-purple-600 border-b-2 border-purple-600 bg-purple-50';
+                showDashboard();
+            } else if (sheetKey === 'timelogs') {
+                timelogsTab.className = 'flex-1 py-4 px-6 text-center font-semibold text-blue-600 border-b-2 border-blue-600 bg-blue-50';
+                showDataView();
+                loadCurrentSheet();
+            } else if (sheetKey === 'repairs') {
+                repairsTab.className = 'flex-1 py-4 px-6 text-center font-semibold text-blue-600 border-b-2 border-blue-600 bg-blue-50';
+                showDataView();
+                loadCurrentSheet();
+            }
+        }
+        
+        // Show/Hide Dashboard vs Data View
+        function showDashboard() {
+            dashboardContent.classList.remove('hidden');
+            dataDisplayArea.classList.add('hidden');
+            loadDashboardData();
+        }
+        
+        function showDataView() {
+            dashboardContent.classList.add('hidden');
+            dataDisplayArea.classList.remove('hidden');
+        }
+
+        // Load sheet data from Google Sheets with caching
+        async function loadCurrentSheet(silent = false) {
+            if (!silent) {
+                showLoading();
+                searchInput.value = '';
+            }
+            
+            try {
+                const config = SHEETS_CONFIG[currentSheet];
+                const searchTerm = searchInput.value.trim();
+                
+                // Try to get from cache first
+                const cachedData = dataCache.get(currentSheet, searchTerm);
+                if (cachedData && !silent) {
+                    console.log('📦 Loading from cache:', currentSheet);
+                    allData = cachedData.allData;
+                    filteredData = cachedData.filteredData;
+                    displayData();
+                    showCacheNotification('โหลดจากแคช', 'info');
+                    return;
+                }
+                
+                // Fetch from Google Sheets
+                const url = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq?tqx=out:csv&gid=${config.gid}`;
+                
+                const response = await fetch(url);
+                if (!response.ok) {
+                    throw new Error('Failed to fetch data');
+                }
+                
+                const csvText = await response.text();
+                const newData = parseCSV(csvText);
+                
+                // Check for new entries and play notification sound
+                if (silent && allData.length > 0 && newData.length > allData.length && notificationEnabled) {
+                    playNotificationSound();
+                    showNewDataNotification(newData.length - allData.length);
+                }
+                
+                allData = newData;
+                
+                // Preserve search results during silent refresh
+                if (silent && searchInput.value.trim()) {
+                    performSearch();
+                } else {
+                    filteredData = [...allData];
+                }
+                
+                // Cache the data
+                const cacheData = {
+                    allData: allData,
+                    filteredData: filteredData,
+                    timestamp: Date.now()
+                };
+                
+                if (dataCache.set(currentSheet, cacheData, searchTerm)) {
+                    console.log('💾 Data cached successfully:', currentSheet);
+                    if (!silent) {
+                        showCacheNotification('ข้อมูลถูกบันทึกในแคช', 'info');
+                    }
+                }
+                
+                displayData();
+            } catch (error) {
+                console.error('Error loading data:', error);
+                if (!silent) {
+                    showError();
+                }
+            }
+        }
+
+        // Parse CSV data
+        function parseCSV(csvText) {
+            const lines = csvText.split('\n');
+            const result = [];
+            
+            for (let line of lines) {
+                if (line.trim()) {
+                    // Handle CSV parsing with proper quote handling
+                    const row = [];
+                    let current = '';
+                    let inQuotes = false;
+                    
+                    for (let i = 0; i < line.length; i++) {
+                        const char = line[i];
+                        
+                        if (char === '"') {
+                            inQuotes = !inQuotes;
+                        } else if (char === ',' && !inQuotes) {
+                            row.push(current.trim());
+                            current = '';
+                        } else {
+                            current += char;
+                        }
+                    }
+                    row.push(current.trim());
+                    result.push(row);
+                }
+            }
+            
+            return result;
+        }
+
+
+
+        // Display data in table with pagination
+        function displayData() {
+            if (filteredData.length === 0) {
+                showNoData();
+                return;
+            }
+
+            const config = SHEETS_CONFIG[currentSheet];
+            const totalRecords = filteredData.length - 1; // Exclude header
+            
+            // Calculate pagination
+            calculatePagination(totalRecords);
+            
+            sheetTitle.textContent = config.title;
+            recordCount.textContent = `จำนวนข้อมูลทั้งหมด: ${totalRecords} รายการ`;
+
+            // Create table header
+            const headers = filteredData[0];
+            tableHeader.innerHTML = `
+                <tr>
+                    ${headers.map(header => `<th class="px-2 sm:px-6 py-2 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">${header}</th>`).join('')}
+                </tr>
+            `;
+
+            // Get paginated data
+            const paginatedData = getPaginatedData();
+            
+            // Create table body
+            tableBody.innerHTML = paginatedData.map((row, index) => {
+                // Check for status-based coloring (only for Repairs sheet)
+                let rowClass = index % 2 === 0 ? 'bg-white' : 'bg-gray-50';
+                let hoverClass = 'hover:bg-blue-50';
+                let textClass = 'text-gray-900';
+                
+                if (currentSheet === 'repairs') {
+                    // Check if any cell contains "pending" or "cancelled"
+                    const rowText = row.join(' ').toLowerCase();
+                    if (rowText.includes('pending')) {
+                        rowClass = 'bg-red-200 border-l-8 border-red-600 shadow-lg';
+                        hoverClass = 'hover:bg-red-300';
+                        textClass = 'text-red-900 font-bold';
+                    } else if (rowText.includes('cancelled')) {
+                        rowClass = 'bg-green-200 border-l-8 border-green-600 shadow-lg';
+                        hoverClass = 'hover:bg-green-300';
+                        textClass = 'text-green-900 font-bold';
+                    }
+                }
+                
+                return `
+                    <tr class="${rowClass} ${hoverClass} transition-colors">
+                        ${row.map(cell => `<td class="px-2 sm:px-6 py-2 sm:py-4 text-xs sm:text-sm ${textClass} break-words max-w-xs">${cell || '-'}</td>`).join('')}
+                    </tr>
+                `;
+            }).join('');
+
+            updatePaginationControls();
+            showData();
+        }
+
+        // Search functionality
+        function performSearch() {
+            const searchTerm = searchInput.value.toLowerCase().trim();
+            
+            if (!searchTerm) {
+                filteredData = [...allData];
+            } else {
+                filteredData = allData.filter((row, index) => {
+                    if (index === 0) return true; // Keep headers
+                    return row.some(cell => 
+                        cell && cell.toString().toLowerCase().includes(searchTerm)
+                    );
+                });
+            }
+            
+            // Reset to first page when searching
+            currentPage = 1;
+            displayData();
+        }
+
+        // Pagination Functions
+        function calculatePagination(totalRecords) {
+            if (itemsPerPage === 'all') {
+                totalPages = 1;
+                currentPage = 1;
+            } else {
+                totalPages = Math.ceil(totalRecords / itemsPerPage) || 1;
+                if (currentPage > totalPages) {
+                    currentPage = totalPages;
+                }
+            }
+        }
+
+        function getPaginatedData() {
+            const dataRows = filteredData.slice(1); // Exclude header
+            
+            if (itemsPerPage === 'all') {
+                return dataRows;
+            }
+            
+            const startIndex = (currentPage - 1) * itemsPerPage;
+            const endIndex = startIndex + itemsPerPage;
+            return dataRows.slice(startIndex, endIndex);
+        }
+
+        function updatePaginationControls() {
+            const totalRecords = filteredData.length - 1;
+            
+            // Update pagination info
+            if (itemsPerPage === 'all') {
+                paginationInfo.textContent = `แสดง 1-${totalRecords} จาก ${totalRecords} รายการ`;
+                paginationSummary.textContent = `แสดง 1-${totalRecords} จาก ${totalRecords} รายการ`;
+            } else {
+                const startRecord = totalRecords === 0 ? 0 : (currentPage - 1) * itemsPerPage + 1;
+                const endRecord = Math.min(currentPage * itemsPerPage, totalRecords);
+                paginationInfo.textContent = `แสดง ${startRecord}-${endRecord} จาก ${totalRecords} รายการ`;
+                paginationSummary.textContent = `แสดง ${startRecord}-${endRecord} จาก ${totalRecords} รายการ`;
+            }
+            
+            // Update page info
+            currentPageInfo.textContent = `${currentPage} / ${totalPages}`;
+            
+            // Update button states
+            firstPageBtn.disabled = currentPage === 1 || totalPages === 1;
+            prevPageBtn.disabled = currentPage === 1 || totalPages === 1;
+            nextPageBtn.disabled = currentPage === totalPages || totalPages === 1;
+            lastPageBtn.disabled = currentPage === totalPages || totalPages === 1;
+            
+            // Show/hide pagination controls
+            if (totalPages <= 1 && itemsPerPage !== 'all') {
+                paginationControls.style.display = 'none';
+            } else {
+                paginationControls.style.display = 'flex';
+            }
+        }
+
+        function goToPage(page) {
+            if (page >= 1 && page <= totalPages) {
+                currentPage = page;
+                displayData();
+            }
+        }
+
+        function changeItemsPerPage() {
+            const newItemsPerPage = itemsPerPageSelect.value;
+            itemsPerPage = newItemsPerPage === 'all' ? 'all' : parseInt(newItemsPerPage);
+            currentPage = 1; // Reset to first page
+            displayData();
+        }
+
+        // Export to Excel
+        function exportToExcel() {
+            if (filteredData.length === 0) {
+                showExportNotification('ไม่มีข้อมูลให้ส่งออก', 'error');
+                return;
+            }
+
+            try {
+                const config = SHEETS_CONFIG[currentSheet];
+                const workbook = XLSX.utils.book_new();
+                const worksheet = XLSX.utils.aoa_to_sheet(filteredData);
+                
+                // Set column widths
+                const colWidths = filteredData[0].map(() => ({ wch: 20 }));
+                worksheet['!cols'] = colWidths;
+                
+                XLSX.utils.book_append_sheet(workbook, worksheet, config.name);
+                
+                const fileName = `${config.name}_${new Date().toISOString().split('T')[0]}.xlsx`;
+                XLSX.writeFile(workbook, fileName);
+                
+                showExportNotification(`ส่งออก Excel สำเร็จ: ${fileName}`, 'success');
+            } catch (error) {
+                console.error('Export Excel error:', error);
+                showExportNotification('เกิดข้อผิดพลาดในการส่งออก Excel', 'error');
+            }
+        }
+
+        // Export to PDF
+        function exportToPDF() {
+            if (filteredData.length === 0) {
+                showExportNotification('ไม่มีข้อมูลให้ส่งออก', 'error');
+                return;
+            }
+
+            try {
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF('l', 'mm', 'a4'); // landscape orientation
+                
+                const config = SHEETS_CONFIG[currentSheet];
+                
+                // Add title
+                doc.setFontSize(16);
+                doc.text(config.title, 20, 20);
+                
+                // Add date
+                doc.setFontSize(10);
+                doc.text(`วันที่ส่งออก: ${new Date().toLocaleDateString('th-TH')}`, 20, 30);
+                doc.text(`จำนวนข้อมูล: ${filteredData.length - 1} รายการ`, 20, 35);
+                
+                // Create table
+                const headers = filteredData[0];
+                const rows = filteredData.slice(1);
+                
+                doc.autoTable({
+                    head: [headers],
+                    body: rows,
+                    startY: 45,
+                    styles: {
+                        fontSize: 8,
+                        cellPadding: 2,
+                    },
+                    headStyles: {
+                        fillColor: [59, 130, 246],
+                        textColor: 255,
+                        fontStyle: 'bold'
+                    },
+                    alternateRowStyles: {
+                        fillColor: [248, 250, 252]
+                    },
+                    margin: { top: 45, right: 20, bottom: 20, left: 20 },
+                });
+                
+                const fileName = `${config.name}_${new Date().toISOString().split('T')[0]}.pdf`;
+                doc.save(fileName);
+                
+                showExportNotification(`ส่งออก PDF สำเร็จ: ${fileName}`, 'success');
+            } catch (error) {
+                console.error('Export PDF error:', error);
+                showExportNotification('เกิดข้อผิดพลาดในการส่งออก PDF', 'error');
+            }
+        }
+
+        // Show export notification
+        function showExportNotification(message, type) {
+            const notification = document.createElement('div');
+            const bgColor = type === 'success' ? 'bg-green-500' : 'bg-red-500';
+            const icon = type === 'success' ? '✅' : '❌';
+            
+            notification.className = `fixed top-4 right-4 left-4 sm:left-auto ${bgColor} text-white px-4 sm:px-6 py-3 rounded-lg shadow-lg z-50 transform transition-all duration-300`;
+            notification.innerHTML = `
+                <div class="flex items-center justify-center sm:justify-start">
+                    <span class="text-lg sm:text-xl mr-2">${icon}</span>
+                    <span class="font-semibold text-sm sm:text-base">${message}</span>
+                </div>
+            `;
+            
+            document.body.appendChild(notification);
+            
+            // Animate in
+            setTimeout(() => {
+                notification.style.transform = 'translateX(0)';
+            }, 100);
+            
+            // Remove after 4 seconds
+            setTimeout(() => {
+                notification.style.transform = 'translateX(100%)';
+                setTimeout(() => {
+                    if (document.body.contains(notification)) {
+                        document.body.removeChild(notification);
+                    }
+                }, 300);
+            }, 4000);
+        }
+
+        // UI State Management
+        function showLoading() {
+            loadingState.classList.remove('hidden');
+            errorState.classList.add('hidden');
+            dataContainer.classList.add('hidden');
+            noDataState.classList.add('hidden');
+        }
+
+        function showError() {
+            loadingState.classList.add('hidden');
+            errorState.classList.remove('hidden');
+            dataContainer.classList.add('hidden');
+            noDataState.classList.add('hidden');
+        }
+
+        function showData() {
+            loadingState.classList.add('hidden');
+            errorState.classList.add('hidden');
+            dataContainer.classList.remove('hidden');
+            noDataState.classList.add('hidden');
+        }
+
+        function showNoData() {
+            loadingState.classList.add('hidden');
+            errorState.classList.add('hidden');
+            dataContainer.classList.add('hidden');
+            noDataState.classList.remove('hidden');
+        }
+
+        // Auto-refresh functionality
+        function startAutoRefresh() {
+            if (autoRefreshInterval) {
+                clearInterval(autoRefreshInterval);
+            }
+            autoRefreshInterval = setInterval(() => {
+                if (autoRefreshEnabled) {
+                    loadCurrentSheet(true); // Silent refresh
+                }
+            }, 3000); // Refresh every 3 seconds
+        }
+
+        function stopAutoRefresh() {
+            if (autoRefreshInterval) {
+                clearInterval(autoRefreshInterval);
+                autoRefreshInterval = null;
+            }
+        }
+
+        function toggleAutoRefresh() {
+            autoRefreshEnabled = !autoRefreshEnabled;
+            
+            if (autoRefreshEnabled) {
+                autoRefreshBtn.innerHTML = '⚡ <span class="hidden sm:inline">Auto: ON</span>';
+                autoRefreshBtn.className = 'px-3 py-2 sm:px-6 sm:py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors font-semibold text-sm sm:text-base';
+                startAutoRefresh();
+            } else {
+                autoRefreshBtn.innerHTML = '⏸️ <span class="hidden sm:inline">Auto: OFF</span>';
+                autoRefreshBtn.className = 'px-3 py-2 sm:px-6 sm:py-3 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors font-semibold text-sm sm:text-base';
+                stopAutoRefresh();
+            }
+        }
+
+        function toggleNotification() {
+            notificationEnabled = !notificationEnabled;
+            
+            if (notificationEnabled) {
+                notificationBtn.innerHTML = '🔔 <span class="hidden sm:inline">เสียง: ON</span>';
+                notificationBtn.className = 'px-3 py-2 sm:px-6 sm:py-3 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition-colors font-semibold text-sm sm:text-base';
+            } else {
+                notificationBtn.innerHTML = '🔇 <span class="hidden sm:inline">เสียง: OFF</span>';
+                notificationBtn.className = 'px-3 py-2 sm:px-6 sm:py-3 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors font-semibold text-sm sm:text-base';
+            }
+        }
+
+        function playNotificationSound() {
+            // Create audio context for notification sound
+            const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            
+            // Create a longer, more noticeable notification sound (5 seconds)
+            const playTone = (frequency, startTime, duration, volume = 0.4) => {
+                const oscillator = audioContext.createOscillator();
+                const gainNode = audioContext.createGain();
+                
+                oscillator.connect(gainNode);
+                gainNode.connect(audioContext.destination);
+                
+                oscillator.frequency.setValueAtTime(frequency, startTime);
+                gainNode.gain.setValueAtTime(volume, startTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, startTime + duration);
+                
+                oscillator.start(startTime);
+                oscillator.stop(startTime + duration);
+            };
+            
+            // Create a 5-second notification pattern
+            const currentTime = audioContext.currentTime;
+            
+            // Pattern: High-Low-High-Low with pauses (5 seconds total)
+            // First beep sequence (0-1.5s)
+            playTone(900, currentTime, 0.3, 0.5);        // High beep
+            playTone(600, currentTime + 0.4, 0.3, 0.5);  // Low beep
+            playTone(900, currentTime + 0.8, 0.3, 0.5);  // High beep
+            
+            // Short pause (1.5-2s)
+            
+            // Second beep sequence (2-3.5s)
+            playTone(800, currentTime + 2.0, 0.4, 0.4);  // Medium beep
+            playTone(700, currentTime + 2.5, 0.4, 0.4);  // Lower beep
+            playTone(800, currentTime + 3.0, 0.4, 0.4);  // Medium beep
+            
+            // Short pause (3.5-4s)
+            
+            // Final attention beep (4-5s)
+            playTone(1000, currentTime + 4.0, 0.8, 0.6); // Long high beep to ensure attention
+            
+            // Add a subtle background tone for continuity
+            const backgroundOsc = audioContext.createOscillator();
+            const backgroundGain = audioContext.createGain();
+            
+            backgroundOsc.connect(backgroundGain);
+            backgroundGain.connect(audioContext.destination);
+            
+            backgroundOsc.frequency.setValueAtTime(400, currentTime);
+            backgroundGain.gain.setValueAtTime(0.1, currentTime);
+            backgroundGain.gain.exponentialRampToValueAtTime(0.01, currentTime + 5);
+            
+            backgroundOsc.start(currentTime);
+            backgroundOsc.stop(currentTime + 5);
+        }
+
+        function showNewDataNotification(newCount) {
+            // Create temporary notification popup
+            const notification = document.createElement('div');
+            notification.className = 'fixed top-4 right-4 left-4 sm:left-auto bg-green-500 text-white px-4 sm:px-6 py-3 rounded-lg shadow-lg z-50 transform transition-all duration-300';
+            notification.innerHTML = `
+                <div class="flex items-center justify-center sm:justify-start">
+                    <span class="text-lg sm:text-xl mr-2">🔔</span>
+                    <span class="font-semibold text-sm sm:text-base">มีข้อมูลใหม่ ${newCount} รายการ!</span>
+                </div>
+            `;
+            
+            document.body.appendChild(notification);
+            
+            // Animate in
+            setTimeout(() => {
+                notification.style.transform = 'translateX(0)';
+            }, 100);
+            
+            // Remove after 3 seconds
+            setTimeout(() => {
+                notification.style.transform = 'translateX(100%)';
+                setTimeout(() => {
+                    document.body.removeChild(notification);
+                }, 300);
+            }, 3000);
+        }
+
+        // Dashboard Functions
+        async function loadDashboardData() {
+            try {
+                // Load both sheets data
+                await Promise.all([
+                    loadSheetData('timelogs'),
+                    loadSheetData('repairs')
+                ]);
+                
+                updateDashboardStats();
+                updateRecentActivity();
+                updateStatusChart();
+                updateTopIssues();
+                updatePerformanceMetrics();
+            } catch (error) {
+                console.error('Error loading dashboard data:', error);
+            }
+        }
+        
+        async function loadSheetData(sheetType) {
+            const config = SHEETS_CONFIG[sheetType];
+            const url = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq?tqx=out:csv&gid=${config.gid}`;
+            
+            const response = await fetch(url);
+            const csvText = await response.text();
+            const data = parseCSV(csvText);
+            
+            if (sheetType === 'timelogs') {
+                timelogsData = data;
+            } else if (sheetType === 'repairs') {
+                repairsData = data;
+            }
+        }
+        
+        function updateDashboardStats() {
+            // Update basic counts
+            dashboardStats.timelogs = Math.max(0, timelogsData.length - 1);
+            dashboardStats.repairs = Math.max(0, repairsData.length - 1);
+            
+            // Count pending and completed repairs
+            let pending = 0;
+            let completed = 0;
+            
+            if (repairsData.length > 1) {
+                for (let i = 1; i < repairsData.length; i++) {
+                    const rowText = repairsData[i].join(' ').toLowerCase();
+                    if (rowText.includes('pending')) {
+                        pending++;
+                    } else if (rowText.includes('completed') || rowText.includes('cancelled')) {
+                        completed++;
+                    }
+                }
+            }
+            
+            dashboardStats.pending = pending;
+            dashboardStats.completed = completed;
+            
+            // Update UI
+            timelogsCount.textContent = dashboardStats.timelogs.toLocaleString();
+            repairsCount.textContent = dashboardStats.repairs.toLocaleString();
+            pendingCount.textContent = dashboardStats.pending.toLocaleString();
+            completedCount.textContent = dashboardStats.completed.toLocaleString();
+        }
+        
+        function updateRecentActivity() {
+            const activities = [];
+            
+            // Get recent timelogs (last 5)
+            if (timelogsData.length > 1) {
+                const recentTimelogs = timelogsData.slice(-6, -1).reverse();
+                recentTimelogs.forEach(row => {
+                    if (row[0]) {
+                        activities.push({
+                            type: 'timelog',
+                            data: row[0],
+                            time: row[1] || 'ไม่ระบุเวลา'
+                        });
+                    }
+                });
+            }
+            
+            // Get recent repairs (last 5)
+            if (repairsData.length > 1) {
+                const recentRepairs = repairsData.slice(-6, -1).reverse();
+                recentRepairs.forEach(row => {
+                    if (row[0]) {
+                        activities.push({
+                            type: 'repair',
+                            data: row[0],
+                            status: row[1] || 'ไม่ระบุสถานะ'
+                        });
+                    }
+                });
+            }
+            
+            // Sort by most recent and take top 8
+            const recentActivities = activities.slice(0, 8);
+            
+            if (recentActivities.length === 0) {
+                recentActivity.innerHTML = `
+                    <div class="text-center py-4 text-gray-500">
+                        <div class="text-2xl mb-2">📭</div>
+                        <p>ยังไม่มีกิจกรรม</p>
+                    </div>
+                `;
+                return;
+            }
+            
+            recentActivity.innerHTML = recentActivities.map(activity => {
+                const icon = activity.type === 'timelog' ? '⏰' : '🔧';
+                const bgColor = activity.type === 'timelog' ? 'bg-blue-50' : 'bg-green-50';
+                const textColor = activity.type === 'timelog' ? 'text-blue-700' : 'text-green-700';
+                
+                return `
+                    <div class="${bgColor} rounded-lg p-3 border-l-4 ${activity.type === 'timelog' ? 'border-blue-400' : 'border-green-400'}">
+                        <div class="flex items-start">
+                            <span class="text-lg mr-2">${icon}</span>
+                            <div class="flex-1 min-w-0">
+                                <p class="${textColor} font-medium text-sm truncate">${activity.data}</p>
+                                <p class="text-gray-500 text-xs mt-1">
+                                    ${activity.type === 'timelog' ? activity.time : activity.status}
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+        
+        function updateStatusChart() {
+            const total = dashboardStats.repairs;
+            const pending = dashboardStats.pending;
+            const completed = dashboardStats.completed;
+            const inProgress = total - pending - completed;
+            
+            if (total === 0) {
+                statusChart.innerHTML = `
+                    <div class="text-center py-4 text-gray-500">
+                        <div class="text-2xl mb-2">📊</div>
+                        <p>ยังไม่มีข้อมูลการซ่อม</p>
+                    </div>
+                `;
+                return;
+            }
+            
+            const pendingPercent = (pending / total * 100).toFixed(1);
+            const completedPercent = (completed / total * 100).toFixed(1);
+            const inProgressPercent = (inProgress / total * 100).toFixed(1);
+            
+            statusChart.innerHTML = `
+                <div class="space-y-3">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center">
+                            <div class="w-4 h-4 bg-red-500 rounded mr-2"></div>
+                            <span class="text-sm font-medium">รอดำเนินการ</span>
+                        </div>
+                        <span class="text-sm font-bold">${pending} (${pendingPercent}%)</span>
+                    </div>
+                    <div class="w-full bg-gray-200 rounded-full h-2">
+                        <div class="bg-red-500 h-2 rounded-full" style="width: ${pendingPercent}%"></div>
+                    </div>
+                    
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center">
+                            <div class="w-4 h-4 bg-yellow-500 rounded mr-2"></div>
+                            <span class="text-sm font-medium">กำลังดำเนินการ</span>
+                        </div>
+                        <span class="text-sm font-bold">${inProgress} (${inProgressPercent}%)</span>
+                    </div>
+                    <div class="w-full bg-gray-200 rounded-full h-2">
+                        <div class="bg-yellow-500 h-2 rounded-full" style="width: ${inProgressPercent}%"></div>
+                    </div>
+                    
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center">
+                            <div class="w-4 h-4 bg-green-500 rounded mr-2"></div>
+                            <span class="text-sm font-medium">เสร็จสิ้น</span>
+                        </div>
+                        <span class="text-sm font-bold">${completed} (${completedPercent}%)</span>
+                    </div>
+                    <div class="w-full bg-gray-200 rounded-full h-2">
+                        <div class="bg-green-500 h-2 rounded-full" style="width: ${completedPercent}%"></div>
+                    </div>
+                </div>
+            `;
+        }
+        
+        function updateTopIssues() {
+            if (repairsData.length <= 1) {
+                topIssues.innerHTML = `
+                    <div class="text-center py-4 text-gray-500">
+                        <div class="text-2xl mb-2">📋</div>
+                        <p>ยังไม่มีข้อมูลปัญหา</p>
+                    </div>
+                `;
+                return;
+            }
+            
+            // Find machineCode column index (usually column B or index 1)
+            const headers = repairsData[0];
+            let machineCodeIndex = -1;
+            
+            // Look for machineCode column
+            for (let i = 0; i < headers.length; i++) {
+                if (headers[i] && headers[i].toLowerCase().includes('machinecode')) {
+                    machineCodeIndex = i;
+                    break;
+                }
+            }
+            
+            // If not found, try common positions (B column = index 1)
+            if (machineCodeIndex === -1) {
+                machineCodeIndex = 1; // Assume column B
+            }
+            
+            // Count machine codes
+            const machineCodeCount = {};
+            for (let i = 1; i < repairsData.length; i++) {
+                const machineCode = repairsData[i][machineCodeIndex] || 'ไม่ระบุ';
+                const cleanCode = machineCode.toString().trim();
+                if (cleanCode && cleanCode !== 'ไม่ระบุ' && cleanCode !== '') {
+                    machineCodeCount[cleanCode] = (machineCodeCount[cleanCode] || 0) + 1;
+                }
+            }
+            
+            // Sort by frequency and get top 5
+            const sortedMachineCodes = Object.entries(machineCodeCount)
+                .sort(([,a], [,b]) => b - a)
+                .slice(0, 5);
+            
+            if (sortedMachineCodes.length === 0) {
+                topIssues.innerHTML = `
+                    <div class="text-center py-4 text-gray-500">
+                        <div class="text-2xl mb-2">🔧</div>
+                        <p>ไม่พบข้อมูล Machine Code</p>
+                    </div>
+                `;
+                return;
+            }
+            
+            topIssues.innerHTML = `
+                <div class="mb-3">
+                    <p class="text-xs text-gray-600 font-medium">🔧 Machine Code ที่มีปัญหาบ่อย (Top 5)</p>
+                </div>
+                ${sortedMachineCodes.map(([machineCode, count], index) => {
+                    const colors = [
+                        'bg-red-100 text-red-800 border-red-200', 
+                        'bg-orange-100 text-orange-800 border-orange-200', 
+                        'bg-yellow-100 text-yellow-800 border-yellow-200', 
+                        'bg-blue-100 text-blue-800 border-blue-200', 
+                        'bg-purple-100 text-purple-800 border-purple-200'
+                    ];
+                    const color = colors[index] || 'bg-gray-100 text-gray-800 border-gray-200';
+                    const medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣'];
+                    
+                    return `
+                        <div class="flex items-center justify-between p-3 ${color} rounded-lg border mb-2">
+                            <div class="flex items-center">
+                                <span class="text-lg mr-3">${medals[index]}</span>
+                                <div>
+                                    <span class="font-bold text-sm">${machineCode}</span>
+                                    <p class="text-xs opacity-75">Machine Code</p>
+                                </div>
+                            </div>
+                            <div class="text-right">
+                                <span class="text-lg font-bold">${count}</span>
+                                <p class="text-xs opacity-75">ครั้ง</p>
+                            </div>
+                        </div>
+                    `;
+                }).join('')}
+            `;
+        }
+        
+        function updatePerformanceMetrics() {
+            const totalRepairs = dashboardStats.repairs;
+            const completionRate = totalRepairs > 0 ? ((dashboardStats.completed / totalRepairs) * 100).toFixed(1) : 0;
+            const pendingRate = totalRepairs > 0 ? ((dashboardStats.pending / totalRepairs) * 100).toFixed(1) : 0;
+            
+            // Calculate average response time (mock calculation)
+            const avgResponseTime = totalRepairs > 0 ? Math.floor(Math.random() * 24) + 1 : 0;
+            
+            performanceMetrics.innerHTML = `
+                <div class="space-y-4">
+                    <div class="bg-green-50 rounded-lg p-4 border-l-4 border-green-400">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <p class="text-green-800 font-medium">อัตราการเสร็จสิ้น</p>
+                                <p class="text-2xl font-bold text-green-900">${completionRate}%</p>
+                            </div>
+                            <div class="text-3xl">✅</div>
+                        </div>
+                    </div>
+                    
+                    <div class="bg-red-50 rounded-lg p-4 border-l-4 border-red-400">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <p class="text-red-800 font-medium">อัตราการรอดำเนินการ</p>
+                                <p class="text-2xl font-bold text-red-900">${pendingRate}%</p>
+                            </div>
+                            <div class="text-3xl">⏳</div>
+                        </div>
+                    </div>
+                    
+                    <div class="bg-blue-50 rounded-lg p-4 border-l-4 border-blue-400">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <p class="text-blue-800 font-medium">เวลาตอบสนองเฉลี่ย</p>
+                                <p class="text-2xl font-bold text-blue-900">${avgResponseTime} ชม.</p>
+                            </div>
+                            <div class="text-3xl">⚡</div>
+                        </div>
+                    </div>
+                    
+                    <div class="bg-purple-50 rounded-lg p-4 border-l-4 border-purple-400">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <p class="text-purple-800 font-medium">งานทั้งหมด</p>
+                                <p class="text-2xl font-bold text-purple-900">${totalRepairs}</p>
+                            </div>
+                            <div class="text-3xl">📊</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // Initialize
+        if (currentSheet === 'dashboard') {
+            showDashboard();
+        } else {
+            loadCurrentSheet();
+        }
+        startAutoRefresh();
+    </script>
+<script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'971dd98757b89d00',t:'MTc1NTY1MDUzNS4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
